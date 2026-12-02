@@ -107,6 +107,10 @@ NRF52PDM::NRF52PDM(Pin &sd, Pin &sck, uint16_t id) : output(*this)
     // Configure buffer size - samples are 2 bytes each
     NRF_PDM->SAMPLE.MAXCNT = NRF52_PDM_BUFFER_SIZE / 2;
 
+    // Pre-allocate double buffers outside interrupt context.
+    inputBuffer = ManagedBuffer(NRF52_PDM_BUFFER_SIZE);
+    outputBuffer = ManagedBuffer(NRF52_PDM_BUFFER_SIZE);
+
     // Record our sample rate for future computation.
     // This is a constant of the PDM samplerate / 64 (as defined in nrf52 specification, seciton 44).
     // For the configuration above, this translates to approx 16kHz.
@@ -157,7 +161,7 @@ void NRF52PDM::irq()
  */
 int NRF52PDM::setGain(int gain)
 {
-    if (gain < 0 || gain > 50)
+    if (gain < 0 || gain > 80)
         return DEVICE_INVALID_PARAMETER;
 
     this->gain = gain;
@@ -200,8 +204,9 @@ void NRF52PDM::disable()
  */
 void NRF52PDM::startDMA()
 {
+    ManagedBuffer tmp = outputBuffer;
     outputBuffer = inputBuffer;
-    inputBuffer = ManagedBuffer(NRF52_PDM_BUFFER_SIZE);
+    inputBuffer = tmp;
 
     NRF_PDM->SAMPLE.PTR = (uint32_t)&inputBuffer[0];
 }
